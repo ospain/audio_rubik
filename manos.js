@@ -71,7 +71,7 @@ async function startHands() {
     hand.stream = stream;
     const video = $('camVideo');
     video.srcObject = stream; await video.play();
-    camText('Preparando, unos segundos');
+    camText('Preparando. La primera vez tarda más');
     await loadModel();
     if (!current()) return;
     stream.getVideoTracks()[0].onended = () => { if (current()) { stopHands(); note('La cámara se ha desconectado.', true); } };
