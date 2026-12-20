@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cubo por voz</title>
+<meta name="claude:search" content="Simulador de cubo de Rubik 3x3 en 3D que se maneja hablando. Reconoce movimientos (R, U, F, M...), permutaciones PLL, casos OLL, sexy move y sune, mezcla el cubo y cronometra la resolución. También acepta comandos escritos.">
+<style>
+@font-face{font-family:Rubik;src:url(lib/rubik.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:light;--ground:#b8a6f5;--deep:#9f8aea;--ink:#1c1433;--white:#fff;--yellow:#ffd60a}
+*{box-sizing:border-box;margin:0;min-width:0}
+html,body{height:100%}
+body{background:var(--ground);color:var(--ink);font:400 17px/1.45 Rubik,system-ui,sans-serif;display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) minmax(300px,380px);overflow:hidden}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;min-height:44px;padding:8px 18px;border-radius:10px;background:var(--white);font-weight:500;touch-action:manipulation}
+button:hover{background:#f1ecff}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+
+#stage{position:relative;grid-area:1/1}
+#cube{position:absolute;top:0;left:0;width:100%;height:calc(100% - 104px);touch-action:none;cursor:grab}
+#cube:active{cursor:grabbing}
+#cam{position:absolute;top:20px;left:20px;width:172px;background:var(--ink);color:#fff;border-radius:12px;overflow:hidden;font-size:15px}
+#cam div{position:relative;aspect-ratio:4/3}
+#cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#cam p{padding:6px 12px 8px;font-weight:500}
+
+aside{grid-area:1/2;padding:28px 28px 12px 0;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+#clock{font-size:clamp(52px,6vw,84px);font-weight:700;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#clock.run{color:#fff}
+#status{margin-top:6px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+#times{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:4px 18px;font-variant-numeric:tabular-nums;font-size:19px}
+#times .top{font-weight:700}
+h2{font-size:19px;font-weight:700;line-height:1.2;margin-bottom:6px}
+.plain{background:none;padding:0;text-decoration:underline;text-underline-offset:3px;font-weight:400;font-size:15px}
+.plain:hover{background:none;text-decoration-thickness:2px}
+
+/* Lo que dices se convierte en pegatinas */
+#tiles{position:absolute;left:28px;right:28px;bottom:8px;height:90px;overflow:hidden;align-content:start;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;pointer-events:none}
+.tile{min-width:42px;height:42px;padding:0 7px;border-radius:8px;display:grid;place-items:center;font-size:21px;font-weight:700;background:var(--ink);color:#fff;transition:opacity .15s,transform .15s}
+.tile.wait{opacity:.38;transform:scale(.86)}
+.tile.R{background:#d3122e}.tile.L{background:#ff7a00;color:var(--ink)}.tile.U{background:#fff;color:var(--ink)}
+.tile.D{background:var(--yellow);color:var(--ink)}.tile.F{background:#007a3d}.tile.B{background:#0b4fc4}
+
+footer{grid-area:2/1/3/3;background:var(--ink);color:#fff;padding:16px 28px max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:auto minmax(0,1fr) minmax(220px,340px);gap:22px;align-items:center}
+#mic{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 24px 8px 18px;background:var(--yellow);color:var(--ink);font-size:19px;font-weight:700}
+#mic:hover{background:#ffe04a}
+#mic svg{width:28px;height:28px;flex:none}
+#mic[aria-pressed=true]{background:#fff}
+#mic[aria-pressed=true] svg{animation:hear 1.1s ease-in-out infinite alternate}
+@keyframes hear{to{transform:scale(1.25)}}
+footer :focus-visible{outline-color:#fff}
+#heard{font-size:clamp(20px,2.2vw,28px);font-weight:500;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#heard.interim{opacity:.6}
+#reply{color:#d6cbff;font-size:16px}
+#reply.bad{color:#ffb3a7}
+form{display:flex;gap:8px}
+form input{flex:1;min-height:46px;border:2px solid #6d5cab;border-radius:10px;background:#2b2149;color:#fff;padding:6px 12px;font-size:16px}
+form input::placeholder{color:#b9aee0}
+form button{background:#4a3b80;color:#fff}form button:hover{background:#5c4b9c}
+
+dialog{border:0;border-radius:16px;padding:0;width:min(860px,calc(100% - 32px));max-height:86%;margin:auto;color:var(--ink);background:#fff}
+dialog::backdrop{background:#1c1433b0}
+dialog header{position:sticky;top:0;background:var(--yellow);padding:14px 24px;display:flex;justify-content:space-between;align-items:center;gap:16px;z-index:1}
+dialog header h2{font-size:24px;margin:0}
+.guide{padding:22px 24px 28px;display:grid;gap:26px}
+.guide p{max-width:68ch}
+.say{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:8px}
+.say button{background:#eee9ff;text-align:left;font-weight:500;padding:9px 14px}
+.say button:hover{background:#ddd3ff}
+.say small{display:block;font-weight:400;font-size:14px;overflow-wrap:anywhere}
+label select{min-height:44px;border:2px solid var(--ink);border-radius:10px;background:#fff;padding:4px 10px;margin-left:8px}
+
+@media(max-width:820px){
+  body{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr)}
+  aside{grid-area:1/1;padding:14px 16px 0;gap:10px;overflow:visible}
+  #stage{grid-area:2/1}#clock{font-size:46px}.times{display:none}
+  #tiles{left:12px;right:12px;gap:4px;height:72px}#cube{height:calc(100% - 80px)}#cam{top:8px;left:12px;width:104px;font-size:13px}#cam p{padding:4px 8px 6px;line-height:1.2}aside .row{gap:6px}aside button{padding:8px 11px;font-size:15px}.tile{min-width:33px;height:34px;font-size:17px}
+  footer{grid-area:3/1;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px 16px max(12px,env(safe-area-inset-bottom))}
+  #mic{justify-content:center;order:2}form{order:3}
+}
+@media(prefers-reduced-motion:reduce){#mic svg{animation:none!important}.tile{transition:none}}
+</style>
+</head>
+<body>
+<main id="stage"><canvas id="cube" role="img" aria-label="Cubo de Rubik en 3D. Arrastra para verlo desde otro lado."></canvas><div id="cam" hidden><div><video id="camVideo" muted playsinline></video><canvas id="camDots" width="320" height="240"></canvas></div><p id="camText" aria-live="polite"></p></div><div id="tiles" aria-hidden="true"></div></main>
+
+<aside>
+  <div><h1 id="clock">0.00</h1><p id="status">Di «cronometrar» para contar una resolución</p></div>
+  <div class="row">
+    <button data-say="mezclar">Mezclar</button>
+    <button data-say="cronometrar" id="timeBtn">Cronometrar</button>
+    <button data-say="deshacer">Deshacer</button>
+    <button data-say="reiniciar">Reiniciar</button>
+    <button data-say="activa la cámara" id="camBtn">Girar con la mano</button>
+    <button id="helpBtn">Qué puedo decir</button>
+  </div>
+  <section class="times"><h2>Tus tiempos</h2><ul id="times"></ul><button class="plain" id="wipe">Borrar tiempos</button></section>
+</aside>
+
+<footer>
+  <button id="mic" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22"/></svg><span>Hablar al cubo</span></button>
+  <div aria-live="polite"><p id="heard">Prueba con «R U R prima U prima»</p><p id="reply">Pulsa el botón y permite usar el micrófono.</p></div>
+  <form id="form"><input id="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Escribir un comando" placeholder="O escríbelo: permutación T"><button>Hacer</button></form>
+</footer>
+
+<dialog id="help">
+  <header><h2>Qué puedo decir</h2><button id="closeHelp">Cerrar</button></header>
+  <div class="guide">
+    <section><h2>Movimientos</h2><p style="margin-bottom:10px">Las letras dependen de cómo mires el cubo: la cara que tienes delante es F, la de su derecha es R y la de arriba es U. Si lo giras con el ratón o con la mano, cambian contigo. Las ves escritas en el centro de cada cara.</p><p>Di las letras R, L, U, D, F, B, M, E y S, una o varias seguidas. Añade «prima» para girar al revés y «dos» para media vuelta. También valen «U inversa» y «U menos». Si se pierde el «prima», dilo solo y se corrige el último giro. «R ancha» mueve dos capas. Para girar el cubo entero di «equis», «i griega» o «zeta».</p></section>
+    <section><h2>Control</h2><div class="say" id="sayControl"></div></section>
+    <section><h2>Secuencias</h2><p>Puedes añadir «inversa» o «tres veces» al final de cualquiera.</p><div class="say" id="sayNamed" style="margin-top:10px"></div></section>
+    <section><h2>Permutaciones (PLL)</h2><p>Si dices solo «permutación U», se hace la Ua. Para la otra, di «permutación U b».</p><div class="say" id="sayPll" style="margin-top:10px"></div></section>
+    <section><h2>OLL del 1 al 57</h2><div class="say" id="sayOll"></div></section>
+    <section><h2>Girar el cubo con la mano</h2><p>Di «activa la cámara» y enseña una mano. Junta el pulgar y el índice, o cierra el puño, para agarrar el cubo; muévela para girarlo y ábrela para soltarlo. No mueve ninguna capa, pero la cara que quede delante pasa a ser F. La imagen se analiza en tu equipo y no se envía a ningún sitio.</p></section>
+    <section id="logBox" hidden><h2>Lo último que he oído</h2><ul id="log" style="padding-left:20px"></ul></section>
+    <section><h2>Voz</h2><p><label>Idioma que escucho<select id="lang"><option value="es-ES">Español (España)</option><option value="es-MX">Español (México)</option><option value="en-US">Inglés</option></select></label></p>
+    <p style="margin-top:10px">El reconocimiento lo hace tu navegador, Chrome o Edge, que envía el audio a su servicio en internet mientras el micrófono está activo. Esta página no guarda ninguna grabación.</p></section>
+  </div>
+</dialog>
+
+<script src="lib/three.min.js"></script>
+<script src="algoritmos.js"></script>
+<script src="voz.js"></script>
+<script src="cubo.js"></script>
+<script src="manos.js"></script>
+</body>
+</html>
